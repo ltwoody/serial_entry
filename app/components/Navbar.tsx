@@ -81,14 +81,15 @@ export default function Navbar() {
 
   const navLinks = (
     <>
-      <NavLink href="/checking" label="Serial Check"  />
+      <NavLink href="/checking" label="Serial Check" />
       <NavLink href="/create-job" label="Add New" />
       <NavLink href="/job-report" label="Report" />
-      <NavLink href="/product-search" label="Product Search"  />
+      <NavLink href="/product-search" label="Product Search" />
+      <NavLink href="/supplier-serial" label="Supplier Serial" />
       {isAdmin && (
         <>
-          <NavLink href="/signup" label="Create User"  />
-          <NavLink href="/product-master" label="Product Master"  />
+          <NavLink href="/signup" label="Create User" />
+          <NavLink href="/product-master" label="Product Master" />
         </>
       )}
     </>
@@ -110,7 +111,7 @@ export default function Navbar() {
         {/* Logo and Mobile Menu Toggle */}
         <div className="flex items-center gap-4">
           <Logo scrollProgress={scrollProgress} />
-          
+
           <div className="md:hidden">
             <button onClick={() => setMenuOpen(!menuOpen)} className="p-2 text-gray-700">
               <svg
@@ -152,13 +153,13 @@ export default function Navbar() {
             </div>
           )}
           <div className='px-10'>
-          <button
-            onClick={handleLogout}
-            className="bg-gray-700 text-white font-bold px-4 py-2 rounded hover:bg-red-400 transition"
-          >
-            Logout
-          </button>
-        </div>
+            <button
+              onClick={handleLogout}
+              className="bg-gray-700 text-white font-bold px-4 py-2 rounded hover:bg-red-400 transition"
+            >
+              Logout
+            </button>
+          </div>
         </div>
       </div>
 
@@ -197,13 +198,13 @@ function Logo({ scrollProgress }: { scrollProgress: number }) {
   );
 }
 
-function NavLink({ href, label}: { href: string; label: string;  }) {
+function NavLink({ href, label }: { href: string; label: string; }) {
   return (
     <Link
       className="flex items-center px-2 py-1 text-sm rounded-lg text-gray-700 hover:text-blue-400  transition"
       href={href}
     >
-     
+
       <span className="font-light">{label}</span>
     </Link>
   );

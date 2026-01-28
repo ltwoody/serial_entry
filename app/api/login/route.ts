@@ -25,34 +25,33 @@ export async function POST(req: NextRequest) {
     // ✅ Set auth cookie if login is successful
     const response = NextResponse.json({ message: 'Login successful', role: user.role });
 
+    const cookieOptions = {
+      path: '/',
+      secure: false, // Set to false for HTTP proxy
+      sameSite: 'lax' as const,
+      maxAge: 60 * 60 * 24 * 30,
+      domain: undefined, // Let browser handle domain
+    };
+
     response.cookies.set({
       name: 'auth',
       value: 'true',
       httpOnly: true,
-      path: '/',
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24*30,
+      ...cookieOptions,
     });
 
     response.cookies.set({
       name: 'user',
       value: encodeURIComponent(user.username),
       httpOnly: false,
-      path: '/',
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24*30,
+      ...cookieOptions,
     });
 
     response.cookies.set({
       name: 'role',
-      value: encodeURIComponent(user.role || ''), // default empty string if null
+      value: encodeURIComponent(user.role || ''),
       httpOnly: false,
-      path: '/',
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24*30,
+      ...cookieOptions,
     });
 
     return response;

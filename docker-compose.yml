@@ -1,10 +1,17 @@
-version: '3.8'
+version: "3.8"
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        DATABASE_URL: postgresql://wannawut-ad:Wd45799@host.docker.internal:5432/shokzdb
     ports:
-      - "3002:3000"
+      - "3002:3002"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      - DATABASE_URL=postgresql://username:password@host.docker.internal:5432/dbname
-    network_mode: "bridge"
+      - NODE_ENV=development
+      - DOCKER_ENV=true
+      - DATABASE_URL=postgresql://wannawut-ad:Wd45799@host.docker.internal:5432/shokzdb
+    restart: unless-stopped
