@@ -11,7 +11,9 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      - NODE_ENV=development
+      - NODE_ENV=production
       - DOCKER_ENV=true
       - DATABASE_URL=postgresql://wannawut-ad:Wd45799@host.docker.internal:5432/shokzdb
+    env_file:
+      - .env
     restart: unless-stopped

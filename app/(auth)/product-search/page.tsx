@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { Search } from 'lucide-react';
 
 type Product = {
   product_code: string;
@@ -28,9 +29,7 @@ export default function ProductSearchPage() {
     setError('');
     try {
       const res = await fetch(`/api/product-search?query=${encodeURIComponent(query.trim())}`);
-      if (!res.ok) {
-        throw new Error('Failed to fetch products');
-      }
+      if (!res.ok) throw new Error('Failed to fetch products');
       const data = await res.json();
       setProducts(data.products);
       setFilteredQuery('');
@@ -43,7 +42,10 @@ export default function ProductSearchPage() {
     }
   };
 
-  // Apply client-side filtering on fetched data
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') handleSearch();
+  };
+
   const filteredProducts = useMemo(() => {
     if (!filteredQuery.trim()) return products;
     const lower = filteredQuery.toLowerCase();
@@ -55,94 +57,112 @@ export default function ProductSearchPage() {
     );
   }, [filteredQuery, products]);
 
-  // Pagination logic
   const totalPages = Math.ceil(filteredProducts.length / RECORDS_PER_PAGE);
   const currentData = useMemo(() => {
-    const startIndex = (currentPage - 1) * RECORDS_PER_PAGE;
-    return filteredProducts.slice(startIndex, startIndex + RECORDS_PER_PAGE);
+    const start = (currentPage - 1) * RECORDS_PER_PAGE;
+    return filteredProducts.slice(start, start + RECORDS_PER_PAGE);
   }, [filteredProducts, currentPage]);
 
   return (
-    <div className="max-w-3xl mx-auto p-6 pt-28">
-      <h1 className="text-3xl font-bold mb-6 text-center">Product Search</h1>
+    <div className="min-h-screen bg-[#f5f5f7] px-4 py-12">
+      <div className="max-w-3xl mx-auto">
 
-      <div className="flex mb-6">
-        <input
-          type="text"
-          placeholder="Search by product code, name or brand"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="flex-grow border border-gray-300 rounded-l-md px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-        <button
-          onClick={handleSearch}
-          disabled={loading}
-          className="bg-gray-500 text-white px-6 py-2 rounded-r-md hover:bg-gray-700 disabled:opacity-50"
-        >
-          {loading ? 'Searching...' : 'Search'}
-        </button>
-      </div>
+        <h1 className="text-[28px] font-semibold text-gray-900 tracking-tight text-center mb-1">
+          Product Search
+        </h1>
+        <p className="text-[14px] text-gray-500 text-center mb-8">
+          Find products by code, name, or brand
+        </p>
 
-      {products.length > 0 && (
-        <input
-          type="text"
-          placeholder="Quick filter results..."
-          value={filteredQuery}
-          onChange={(e) => {
-            setFilteredQuery(e.target.value);
-            setCurrentPage(1);
-          }}
-          className="mb-4 w-full border border-gray-300 px-4 py-2 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400"
-        />
-      )}
-
-      {error && <p className="text-red-600 mb-4">{error}</p>}
-
-      {currentData.length > 0 ? (
-        <>
-          <table className="w-full border-collapse border border-gray-300 mb-4">
-            <thead>
-              <tr className="bg-blue-100">
-                <th className="border border-gray-300 px-4 py-2 text-left">Product Code</th>
-                <th className="border border-gray-300 px-4 py-2 text-left">Brand</th>
-                <th className="border border-gray-300 px-4 py-2 text-left">Product Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              {currentData.map(({ product_code, brand_name, product_name }) => (
-                <tr key={product_code} className="hover:bg-blue-50">
-                  <td className="border border-gray-300 px-4 py-2">{product_code}</td>
-                  <td className="border border-gray-300 px-4 py-2">{brand_name}</td>
-                  <td className="border border-gray-300 px-4 py-2">{product_name}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* Pagination controls */}
-          <div className="flex justify-between items-center">
+        {/* Search bar */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200/80 px-5 py-5 mb-5">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Search by product code, name or brand"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="flex-1 px-3.5 py-2.5 text-[14px] bg-[#f5f5f7] border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition placeholder-gray-400"
+            />
             <button
-              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-              disabled={currentPage === 1}
-              className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400 disabled:opacity-50"
+              onClick={handleSearch}
+              disabled={loading}
+              className="flex items-center gap-2 bg-[#0071e3] hover:bg-[#0077ed] text-white text-[14px] font-medium px-5 py-2.5 rounded-xl transition-colors disabled:opacity-60"
             >
-              Prev
-            </button>
-            <span className="text-sm">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-              disabled={currentPage === totalPages}
-              className="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400 disabled:opacity-50"
-            >
-              Next
+              <Search size={15} />
+              {loading ? 'Searching…' : 'Search'}
             </button>
           </div>
-        </>
-      ) : (
-        !loading && products.length > 0 && <p>No products match the filter.</p>
-      )}
+
+          {error && (
+            <p className="mt-3 text-[13px] text-red-500">{error}</p>
+          )}
+        </div>
+
+        {/* Results */}
+        {products.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden">
+
+            {/* Quick filter */}
+            <div className="px-5 pt-4 pb-3 border-b border-gray-100">
+              <input
+                type="text"
+                placeholder="Filter results…"
+                value={filteredQuery}
+                onChange={(e) => { setFilteredQuery(e.target.value); setCurrentPage(1); }}
+                className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition placeholder-gray-400"
+              />
+            </div>
+
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-gray-100">
+                  <th className="text-left px-5 py-3 font-medium text-gray-500 text-[12px] uppercase tracking-wide">Code</th>
+                  <th className="text-left px-5 py-3 font-medium text-gray-500 text-[12px] uppercase tracking-wide">Brand</th>
+                  <th className="text-left px-5 py-3 font-medium text-gray-500 text-[12px] uppercase tracking-wide">Product Name</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {currentData.map(({ product_code, brand_name, product_name }) => (
+                  <tr key={product_code} className="hover:bg-[#f5f5f7] transition-colors">
+                    <td className="px-5 py-3 text-gray-900 font-medium">{product_code}</td>
+                    <td className="px-5 py-3 text-gray-600">{brand_name}</td>
+                    <td className="px-5 py-3 text-gray-600">{product_name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="text-[13px] text-[#0071e3] hover:underline disabled:text-gray-300 disabled:no-underline"
+                >
+                  Previous
+                </button>
+                <span className="text-[12px] text-gray-400">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="text-[13px] text-[#0071e3] hover:underline disabled:text-gray-300 disabled:no-underline"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+
+            {currentData.length === 0 && (
+              <p className="text-center py-8 text-[13px] text-gray-400">No products match the filter.</p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

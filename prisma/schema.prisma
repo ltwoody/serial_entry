@@ -65,3 +65,19 @@ model SerialSupplier {
 
   @@map("serial_supplier")
 }
+
+model KolSerial {
+  serial String @id @unique
+
+  @@map("kol_serial")
+}
+
+model EmailPattern {
+  id         Int      @id @default(autoincrement())
+  name       String   @unique
+  subject    String
+  body       String
+  created_at DateTime @default(now())
+
+  @@map("email_pattern")
+}

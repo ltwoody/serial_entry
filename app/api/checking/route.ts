@@ -11,6 +11,18 @@ export async function POST(req: NextRequest) {
   const normalizedSerial = SerialNo.toLowerCase();
 
   try {
+    // 🔍 Check if KOL serial
+    const isKol = await prisma.kolSerial.findFirst({
+      where: { serial: { equals: normalizedSerial, mode: 'insensitive' } },
+    });
+
+    if (isKol) {
+      return NextResponse.json(
+        { message: 'This is a KOL Serial Should not be claim at all', isKol: true, isValid: false },
+        { status: 200 }
+      );
+    }
+
     // 🔍 Check if already used as `serial_number`
     const existsAsSerial = await prisma.serialJob.findFirst({
       where: {

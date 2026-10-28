@@ -1,73 +1,119 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useState, useCallback } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import clsx from 'clsx';
 
-// Utility to read cookie - kept from Sidebar.tsx
-function getCookieValue(name: string): string | null {
-  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
-  return match ? decodeURIComponent(match[2]) : null;
+/* ─── Types ─────────────────────────────────────────────────────────── */
+interface NavItem {
+  href: string;
+  label: string;
+  description?: string;
 }
 
-export default function Navbar() {
-  //const pathname = usePathname();
-  const router = useRouter();
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
 
-  // State from Header.tsx
+/* ─── Dropdown component ─────────────────────────────────────────────── */
+function DropdownMenu({
+  group,
+  onClose,
+}: {
+  group: NavGroup;
+  onClose: () => void;
+}) {
+  return (
+    <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 w-52 bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-gray-200/60 py-2 z-50 animate-fadeIn">
+      {group.items.map(({ href, label, description }) => (
+        <Link
+          key={href}
+          href={href}
+          onClick={onClose}
+          className="flex flex-col px-4 py-2.5 hover:bg-[#f5f5f7] transition-colors rounded-lg mx-1"
+        >
+          <span className="text-[13px] font-medium text-gray-800">{label}</span>
+          {description && (
+            <span className="text-[11px] text-gray-400 mt-0.5">{description}</span>
+          )}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/* ─── NavGroup button ────────────────────────────────────────────────── */
+function NavGroupButton({
+  group,
+  isActive,
+  onClick,
+}: {
+  group: NavGroup;
+  isActive: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`relative flex items-center gap-0.5 px-3 py-1 text-[13px] rounded-md transition-colors duration-150 font-normal tracking-tight select-none ${
+        isActive
+          ? 'text-gray-900 bg-black/[0.06]'
+          : 'text-gray-600 hover:text-gray-900 hover:bg-black/[0.04]'
+      }`}
+    >
+      {group.label}
+      <svg
+        className={`w-3 h-3 ml-0.5 transition-transform duration-200 ${isActive ? 'rotate-180' : ''}`}
+        fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"
+      >
+        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+      </svg>
+    </button>
+  );
+}
+
+/* ─── Main Navbar ────────────────────────────────────────────────────── */
+export default function Navbar() {
+  const router = useRouter();
+  const pathname = usePathname();
   const [username, setUsername] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
-
-  // State for Navbar dynamic behavior
-  const [scrollProgress, setScrollProgress] = useState(0); // 0 to 1
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const navRef = useRef<HTMLDivElement>(null);
 
-  // User fetching logic from Header.tsx
   useEffect(() => {
-    async function fetchUser() {
-      try {
-        const res = await fetch('/api/me');
-        if (res.ok) {
-          const data = await res.json();
-          setUsername(data.username);
-          setRole(data.role);
-        } else {
-          setUsername(null);
-          setRole(null);
-        }
-      } catch {
-        setUsername(null);
-        setRole(null);
-      }
-    }
-    fetchUser();
+    fetch('/api/me')
+      .then((r) => r.json())
+      .then((d) => { setUsername(d.username); setRole(d.role); })
+      .catch(() => {});
   }, []);
 
-  // Cookie-based username update from Header.tsx and role from Sidebar.tsx
   useEffect(() => {
-    const usernameFromCookie = getCookieValue('user');
-    const roleFromCookie = getCookieValue('role');
-    if (usernameFromCookie) setUsername(usernameFromCookie);
-    if (roleFromCookie) setRole(roleFromCookie);
-  }, []);
-
-  // Scroll effect logic from Navbar reference
-  useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      const max = 100;
-      const progress = Math.min(y / max, 1);
-      setScrollProgress(progress);
-    };
-
+    const onScroll = () => setScrolled(window.scrollY > 8);
     window.addEventListener('scroll', onScroll);
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const scrolled = scrollProgress > 0.95;
-  const isAdmin = role === "admin" || username === "wdadmin"; // From Sidebar.tsx
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setActiveGroup(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, []);
+
+  // Close dropdown on route change
+  useEffect(() => {
+    setActiveGroup(null);
+    setMenuOpen(false);
+  }, [pathname]);
 
   const handleLogout = useCallback(async () => {
     await fetch('/api/logout', { method: 'POST' });
@@ -76,137 +122,154 @@ export default function Navbar() {
     router.push('/login');
   }, [router]);
 
-  // Back button functionality removed from Navbar for simpler design,
-  // but can be re-added if absolutely necessary, perhaps in specific pages.
+  const isAdmin = role === 'admin' || username === 'wdadmin';
 
-  const navLinks = (
-    <>
-      <NavLink href="/checking" label="Serial Check" />
-      <NavLink href="/create-job" label="Add New" />
-      <NavLink href="/job-report" label="Report" />
-      <NavLink href="/product-search" label="Product Search" />
-      <NavLink href="/supplier-serial" label="Supplier Serial" />
-      {isAdmin && (
-        <>
-          <NavLink href="/signup" label="Create User" />
-          <NavLink href="/product-master" label="Product Master" />
-        </>
-      )}
-    </>
-  );
+  /* ── Nav groups definition ── */
+  const groups: NavGroup[] = [
+    {
+      label: 'Jobs',
+      items: [
+        { href: '/checking', label: 'Serial Check', description: 'Verify a serial number' },
+        { href: '/create-job', label: 'Add Job', description: 'Create a new job record' },
+        { href: '/job-report', label: 'Report', description: 'Search & export job records' },
+      ],
+    },
+    {
+      label: 'Products',
+      items: [
+        { href: '/product-search', label: 'Product Search', description: 'Look up product info' },
+        { href: '/supplier-serial', label: 'Supplier Serial', description: 'Look up supplier data' },
+        { href: '/email-tracking', label: 'Email Tracking', description: 'Send tracking emails' },
+      ],
+    },
+    ...(isAdmin
+      ? [
+          {
+            label: 'Admin',
+            items: [
+              { href: '/import-jobs', label: 'Import Jobs', description: 'Bulk upload via CSV/XLSX' },
+              { href: '/product-master', label: 'Product Master', description: 'Upload product list' },
+              { href: '/signup', label: 'Create User', description: 'Add a new user account' },
+            ],
+          },
+        ]
+      : []),
+  ];
+
+  const toggleGroup = (label: string) => {
+    setActiveGroup((prev) => (prev === label ? null : label));
+  };
 
   return (
-    <nav
-      className={clsx(
-        'fixed top-0 left-0 w-full z-50 backdrop-blur-md bg-white/80 shadow transition-all duration-300',
-        'flex items-center', // Added for initial flex layout
-        scrolled ? 'py-2' : 'py-4' // Adjust padding based on scroll
-      )}
-      style={{
-        paddingTop: `${1 - scrollProgress * 0.4}rem`,
-        paddingBottom: `${1 - scrollProgress * 0.4}rem`,
-      }}
-    >
-      <div className="max-w-7xl mx-auto px-4 w-full transition-all duration-300 flex justify-between items-center">
-        {/* Logo and Mobile Menu Toggle */}
-        <div className="flex items-center gap-4">
-          <Logo scrollProgress={scrollProgress} />
+    <>
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; transform: translateX(-50%) translateY(-4px); }
+          to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+        }
+        .animate-fadeIn { animation: fadeIn 0.15s ease; }
+      `}</style>
 
-          <div className="md:hidden">
-            <button onClick={() => setMenuOpen(!menuOpen)} className="p-2 text-gray-700">
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d={
-                    menuOpen
-                      ? 'M6 18L18 6M6 6l12 12'
-                      : 'M4 6h16M4 12h16M4 18h16'
-                  }
+      <nav
+        style={{ WebkitBackdropFilter: 'saturate(180%) blur(20px)' }}
+        className={`fixed top-0 left-0 w-full z-50 transition-all duration-300 ${
+          scrolled
+            ? 'bg-white/80 backdrop-blur-xl border-b border-gray-200/60'
+            : 'bg-white/72 backdrop-blur-lg border-b border-transparent'
+        }`}
+      >
+        <div ref={navRef} className="max-w-[980px] mx-auto px-4 h-12 flex items-center justify-between gap-6">
+
+          {/* Logo */}
+          <Link href="/" className="flex-shrink-0 flex items-center">
+            <Image
+              src="/shokzserial_icon.svg"
+              alt="Shokz Serial"
+              width={68}
+              height={22}
+              className="h-6 w-auto object-contain"
+              priority
+            />
+          </Link>
+
+          {/* Desktop — grouped dropdowns, centered */}
+          <div className="hidden md:flex items-center gap-1 flex-1 justify-center">
+            {groups.map((group) => (
+              <div key={group.label} className="relative">
+                <NavGroupButton
+                  group={group}
+                  isActive={activeGroup === group.label}
+                  onClick={() => toggleGroup(group.label)}
                 />
+                {activeGroup === group.label && (
+                  <DropdownMenu group={group} onClose={() => setActiveGroup(null)} />
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Right — username + sign out */}
+          <div className="flex items-center gap-3 flex-shrink-0">
+            {username && (
+              <span className="hidden sm:block text-[12px] text-gray-500">
+                {username}
+              </span>
+            )}
+            <button
+              onClick={handleLogout}
+              className="text-[13px] text-gray-600 hover:text-gray-900 transition-colors px-3 py-1 rounded-md hover:bg-black/[0.05]"
+            >
+              Sign out
+            </button>
+
+            {/* Mobile hamburger */}
+            <button
+              className="md:hidden p-1.5 rounded-md text-gray-600 hover:bg-black/[0.06] transition"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Toggle menu"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round"
+                  d={menuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'} />
               </svg>
             </button>
           </div>
         </div>
 
-        {/* Desktop Navigation Links */}
-        <div className="hidden md:flex items-center gap-4">
-          {navLinks}
-        </div>
-
-        {/* User Status and Logout Button */}
-        <div className="flex items-center text-center space-x-4">
-          {username && (
-            <div className="flex flex-col text-sm leading-tight">
-              <span className="text-black">
-                Hello, <strong>{username}</strong>
-              </span>
-              <span className="text-gray-600 text-xs">
-                (<strong>{role}</strong>)
-              </span>
-            </div>
-          )}
-          <div className='px-10'>
-            <button
-              onClick={handleLogout}
-              className="bg-gray-700 text-white font-bold px-4 py-2 rounded hover:bg-red-400 transition"
-            >
-              Logout
-            </button>
+        {/* Mobile menu — grouped with section headers */}
+        {menuOpen && (
+          <div className="md:hidden bg-white/97 backdrop-blur-xl border-t border-gray-200/60 pb-4">
+            {groups.map((group, gi) => (
+              <div key={group.label}>
+                <p className="px-6 pt-4 pb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-widest">
+                  {group.label}
+                </p>
+                {group.items.map(({ href, label }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setMenuOpen(false)}
+                    className="block px-6 py-2.5 text-[14px] text-gray-700 hover:text-gray-900 hover:bg-black/[0.04] transition"
+                  >
+                    {label}
+                  </Link>
+                ))}
+                {gi < groups.length - 1 && (
+                  <div className="mx-6 mt-3 border-t border-gray-100" />
+                )}
+              </div>
+            ))}
+            {username && (
+              <div className="px-6 pt-3 mt-1 border-t border-gray-100">
+                <span className="text-[12px] text-gray-400">{username} · {role}</span>
+              </div>
+            )}
           </div>
-        </div>
-      </div>
+        )}
+      </nav>
 
-      {/* Mobile Navigation Links (conditionally rendered) */}
-      {menuOpen && (
-        <div className="md:hidden absolute top-full left-0 w-full bg-white/90 shadow-md pb-4 pt-2">
-          <ul className="flex flex-col gap-2 px-4">
-            {navLinks}
-          </ul>
-        </div>
-      )}
-    </nav>
+      {/* Spacer */}
+      <div className="h-12" />
+    </>
   );
 }
-
-function Logo({ scrollProgress }: { scrollProgress: number }) {
-  const scale = 1 - scrollProgress * 0.2;
-  return (
-    <Link
-      href="/"
-      className="flex items-center gap-2 transition-all duration-300"
-      style={{
-        transform: `translateX(-${(1 - scrollProgress) * 0}px) scale(${scale})`,
-        opacity: 0.5 + scrollProgress * 0.5,
-      }}
-    >
-      <Image
-        src="/shokzserial_icon.svg" // Make sure this path is correct for your logo
-        alt="Logo"
-        width={40}
-        height={40}
-        className="h-10 w-20 object-contain"
-        priority
-      />
-    </Link>
-  );
-}
-
-function NavLink({ href, label }: { href: string; label: string; }) {
-  return (
-    <Link
-      className="flex items-center px-2 py-1 text-sm rounded-lg text-gray-700 hover:text-blue-400  transition"
-      href={href}
-    >
-
-      <span className="font-light">{label}</span>
-    </Link>
-  );
-}
-
