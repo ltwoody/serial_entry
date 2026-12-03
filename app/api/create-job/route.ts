@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma'; // Make sure this path is correct
 import { v4 as uuidv4 } from 'uuid';
+import { sessionFrom } from '@/lib/session';
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,8 +22,7 @@ export async function POST(req: NextRequest) {
     } = await req.json();
 
     // 🔐 Get username from cookie
-    const cookieUser = req.cookies.get('user')?.value;
-    const username = cookieUser ? decodeURIComponent(cookieUser) : 'unknown';
+    const username = (await sessionFrom(req))?.username ?? 'unknown';
 
     // Helper function to parse and validate date strings
     // This function returns a Date object or null if the input is invalid or empty.

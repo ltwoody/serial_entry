@@ -1,21 +1,8 @@
 import { NextResponse } from 'next/server';
+import { clearSessionCookies } from '@/lib/session';
 
 export async function POST() {
   const response = NextResponse.json({ message: 'Logged out successfully' });
-
-  const cookieClearOptions = {
-    path: '/',
-    expires: new Date(0),
-    maxAge: 0,
-    httpOnly: false,
-    sameSite: 'lax' as const,
-    secure: false,
-  };
-
-  // Clear all three cookies set by the login route
-  response.cookies.set('auth', '', { ...cookieClearOptions, httpOnly: true });
-  response.cookies.set('user', '', cookieClearOptions);
-  response.cookies.set('role', '', cookieClearOptions);
-
+  clearSessionCookies(response);
   return response;
 }

@@ -3,19 +3,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma'; // Adjust this path if needed
 import bcrypt from 'bcrypt';
+import { sessionFrom } from '@/lib/session';
 
 export async function PUT(req: NextRequest) {
   // 1. Authenticate the user by checking cookies.
   //    This is crucial for security: only the logged-in user can change their own password.
-  const authCookie = req.cookies.get('auth');
-  const usernameCookie = req.cookies.get('user'); // We assume the username is stored in a cookie
+  const session = await sessionFrom(req);
 
-  if (!authCookie || authCookie.value !== 'true' || !usernameCookie) {
+  if (!session) {
     return NextResponse.json({ message: 'Unauthorized. Please log in to update your password.' }, { status: 401 });
   }
 
   // Get the username from the cookie to identify which user's password to update
-  const username = decodeURIComponent(usernameCookie.value);
+  const username = session.username;
 
   // Get current and new passwords from the request body
   const { currentPassword, newPassword } = await req.json();

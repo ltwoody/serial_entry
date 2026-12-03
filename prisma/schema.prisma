@@ -17,6 +17,7 @@ model User {
   lastname   String? // Nullable if not always required
   createdAt  DateTime @default(now())
   role       String? // Consider an Enum for roles if they are fixed
+  email      String? // Work email; links CPW SSO sign-in (case-insensitive)
 
 
   @@map("user_table") // Maps Prisma model User to your database table user_table
