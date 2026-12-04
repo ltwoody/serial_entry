@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import nodemailer from 'nodemailer';
 import * as XLSX from 'xlsx';
+import { fillHtml, fillText } from '@/lib/email-fields';
 
 export async function POST(req: NextRequest) {
   const formData = await req.formData();
@@ -44,8 +45,8 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        const resolvedSubject = subject.replace(/\{\{(\w+)\}\}/g, (_, col) => String(row[col] ?? ''));
-        const resolvedBody = body.replace(/\{\{(\w+)\}\}/g, (_, col) => String(row[col] ?? ''));
+        const resolvedSubject = fillText(subject, row);
+        const resolvedBody = fillHtml(body, row);
 
         try {
           await transporter.sendMail({

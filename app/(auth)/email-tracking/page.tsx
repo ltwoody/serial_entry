@@ -1,5 +1,6 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
+import EmailPatternEditor from '@/app/components/EmailPatternEditor';
 
 interface Pattern { id: number; name: string; subject: string; body: string; }
 type SendResult = { row: number; email: string; status: 'sent' | 'error'; error?: string };
@@ -10,6 +11,7 @@ export default function EmailTrackingPage() {
   const [columns, setColumns] = useState<string[]>([]);
   const [rowCount, setRowCount] = useState(0);
   const [emailColumn, setEmailColumn] = useState('');
+  const [sampleRow, setSampleRow] = useState<Record<string, unknown> | null>(null);
 
   // Patterns
   const [patterns, setPatterns] = useState<Pattern[]>([]);
@@ -18,14 +20,14 @@ export default function EmailTrackingPage() {
   const [patternName, setPatternName] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [editorKey, setEditorKey] = useState('new-0');
+  const [savingPattern, setSavingPattern] = useState(false);
 
   // Sending
   const [sending, setSending] = useState(false);
   const [results, setResults] = useState<SendResult[]>([]);
   const [total, setTotal] = useState(0);
   const [done, setDone] = useState(false);
-
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { fetchPatterns(); }, []);
 
@@ -48,48 +50,55 @@ export default function EmailTrackingPage() {
       const rows = utils.sheet_to_json<Record<string, unknown>>(ws);
       setRowCount(rows.length);
       setColumns(rows.length > 0 ? Object.keys(rows[0]) : []);
+      setSampleRow(rows[0] ?? null);
       setEmailColumn('');
     };
     reader.readAsArrayBuffer(f);
   }
 
-  function insertColumn(col: string) {
-    const ta = bodyRef.current;
-    if (!ta) return;
-    const start = ta.selectionStart;
-    const end = ta.selectionEnd;
-    const newBody = body.substring(0, start) + `{{${col}}}` + body.substring(end);
-    setBody(newBody);
-    setTimeout(() => { ta.focus(); ta.setSelectionRange(start + col.length + 4, start + col.length + 4); }, 0);
-  }
-
   function applyPattern(p: Pattern) {
     setSelectedPattern(p);
+    setPatternName(p.name);
     setSubject(p.subject);
     setBody(p.body);
-    setShowPatternEditor(false);
+    setEditorKey(`pattern-${p.id}-${Date.now()}`);
+    setShowPatternEditor(true);
   }
 
-  async function savePattern() {
-    if (!patternName || !subject || !body) return;
-    const res = await fetch('/api/email-patterns', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: patternName, subject, body }),
-    });
-    if (res.ok) {
-      await fetchPatterns();
-      setPatternName('');
-      setShowPatternEditor(false);
-    } else {
+  function newPattern() {
+    setSelectedPattern(null);
+    setPatternName('');
+    setSubject('');
+    setBody('');
+    setEditorKey(`new-${Date.now()}`);
+    setShowPatternEditor(true);
+  }
+
+  // asNew: create a new pattern even when an existing one is open ("Save as new").
+  async function savePattern(asNew = false) {
+    if (!patternName.trim() || !subject.trim() || !body) return;
+    const updating = selectedPattern && !asNew;
+    setSavingPattern(true);
+    try {
+      const res = await fetch('/api/email-patterns', {
+        method: updating ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...(updating ? { id: selectedPattern.id } : {}), name: patternName.trim(), subject, body }),
+      });
       const d = await res.json();
-      alert(d.message);
+      if (!res.ok) { alert(d.message); return; }
+      await fetchPatterns();
+      setSelectedPattern(d);
+      setPatternName(d.name);
+    } finally {
+      setSavingPattern(false);
     }
   }
 
-  async function deletePattern(id: number) {
-    await fetch('/api/email-patterns', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    if (selectedPattern?.id === id) { setSelectedPattern(null); setSubject(''); setBody(''); }
+  async function deletePattern(p: Pattern) {
+    if (!confirm(`Delete pattern "${p.name}"?`)) return;
+    await fetch('/api/email-patterns', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) });
+    if (selectedPattern?.id === p.id) { setSelectedPattern(null); setSubject(''); setBody(''); setPatternName(''); setShowPatternEditor(false); }
     await fetchPatterns();
   }
 
@@ -176,39 +185,71 @@ export default function EmailTrackingPage() {
         <Section title="2. Email Pattern">
           <div className="flex gap-2 flex-wrap mb-4">
             {patterns.length === 0 && !showPatternEditor && (
-              <p className="text-sm text-amber-500">No patterns yet — create one below before sending.</p>
+              <p className="text-sm text-amber-500 self-center mr-2">No patterns yet — create one to start.</p>
             )}
-            {patterns.map((p) => (
-              <div key={p.id} className={`flex items-center gap-1 px-3 py-1.5 rounded-full border text-sm cursor-pointer transition ${selectedPattern?.id === p.id ? 'bg-blue-500 text-white border-blue-500' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-400'}`}>
-                <span onClick={() => applyPattern(p)}>{p.name}</span>
-                <button onClick={() => deletePattern(p.id)} className="ml-1 opacity-60 hover:opacity-100 text-xs">✕</button>
-              </div>
-            ))}
+            {patterns.map((p) => {
+              const active = selectedPattern?.id === p.id;
+              return (
+                <div key={p.id} className={`flex items-center rounded-full border text-sm transition ${active ? 'bg-blue-500 text-white border-blue-500' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-400'}`}>
+                  <button type="button" onClick={() => applyPattern(p)} className="pl-3 pr-1 py-1.5" aria-pressed={active}>{p.name}</button>
+                  <button type="button" onClick={() => deletePattern(p)} aria-label={`Delete pattern ${p.name}`} title="Delete pattern"
+                    className="pr-3 pl-1 py-1.5 opacity-60 hover:opacity-100 text-xs">✕</button>
+                </div>
+              );
+            })}
             <button
-              onClick={() => setShowPatternEditor(!showPatternEditor)}
-              className="px-3 py-1.5 rounded-full border border-dashed border-gray-300 text-sm text-gray-400 hover:border-blue-400 hover:text-blue-400 transition"
+              type="button"
+              onClick={newPattern}
+              className="px-3 py-1.5 rounded-full border border-dashed border-gray-300 text-sm text-gray-500 hover:border-blue-400 hover:text-blue-500 transition"
             >
               + New Pattern
             </button>
           </div>
 
           {showPatternEditor && (
-            <div className="bg-gray-50 rounded-2xl p-4 space-y-3 border border-gray-100">
-              <input
-                placeholder="Pattern name"
-                value={patternName}
-                onChange={(e) => setPatternName(e.target.value)}
-                className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+            <div className="bg-gray-50 rounded-2xl p-4 sm:p-5 space-y-4 border border-gray-100">
+              <div>
+                <label htmlFor="pattern-name" className="block text-xs font-medium text-gray-500 mb-1">Pattern name</label>
+                <input
+                  id="pattern-name"
+                  placeholder="e.g. Job ready for pickup"
+                  value={patternName}
+                  onChange={(e) => setPatternName(e.target.value)}
+                  className="w-full text-sm border border-gray-200 bg-white rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                />
+              </div>
+              <EmailPatternEditor
+                loadKey={editorKey}
+                columns={columns}
+                sampleRow={sampleRow}
+                subject={subject} setSubject={setSubject}
+                body={body} setBody={setBody}
               />
-              <SubjectAndBody columns={columns} subject={subject} setSubject={setSubject} body={body} setBody={setBody} bodyRef={bodyRef} insertColumn={insertColumn} />
-              <button onClick={savePattern} className="bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium px-5 py-2 rounded-lg transition">
-                Save Pattern
-              </button>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => savePattern()}
+                  disabled={savingPattern || !patternName.trim() || !subject.trim() || !body}
+                  className="bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium px-5 py-2 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {savingPattern ? 'Saving…' : selectedPattern ? 'Save changes' : 'Save pattern'}
+                </button>
+                {selectedPattern && (
+                  <button
+                    type="button"
+                    onClick={() => savePattern(true)}
+                    disabled={savingPattern || !patternName.trim() || patternName.trim() === selectedPattern.name || !subject.trim() || !body}
+                    title={patternName.trim() === selectedPattern.name ? 'Change the pattern name to save a copy' : undefined}
+                    className="text-sm px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-600 hover:border-blue-400 hover:text-blue-600 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Save as new
+                  </button>
+                )}
+                {(!patternName.trim() || !subject.trim() || !body) && (
+                  <span className="text-xs text-gray-400">Name, subject and message are required.</span>
+                )}
+              </div>
             </div>
-          )}
-
-          {selectedPattern && !showPatternEditor && (
-            <SubjectAndBody columns={columns} subject={subject} setSubject={setSubject} body={body} setBody={setBody} bodyRef={bodyRef} insertColumn={insertColumn} />
           )}
         </Section>
 
@@ -284,48 +325,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6">
       <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-widest mb-4">{title}</h2>
       {children}
-    </div>
-  );
-}
-
-function SubjectAndBody({ columns, subject, setSubject, body, setBody, bodyRef, insertColumn }: {
-  columns: string[];
-  subject: string; setSubject: (v: string) => void;
-  body: string; setBody: (v: string) => void;
-  bodyRef: React.RefObject<HTMLTextAreaElement | null>;
-  insertColumn: (col: string) => void;
-}) {
-  return (
-    <div className="space-y-3">
-      <input
-        placeholder="Subject — use {{column}} for dynamic values"
-        value={subject}
-        onChange={(e) => setSubject(e.target.value)}
-        className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
-      />
-      {columns.length > 0 && (
-        <div className="flex gap-2 flex-wrap">
-          <span className="text-xs text-gray-400 self-center">Insert column into body:</span>
-          {columns.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => insertColumn(c)}
-              className="text-xs bg-blue-50 text-blue-500 px-2 py-1 rounded-full hover:bg-blue-100 transition"
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      )}
-      <textarea
-        ref={bodyRef}
-        placeholder="Email body (HTML supported). Click column buttons above to insert values."
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        rows={8}
-        className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400 font-mono resize-y"
-      />
     </div>
   );
 }
