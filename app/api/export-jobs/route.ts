@@ -1,56 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
-
-interface JobRecord {
-  u_id: string;
-  serial_number: string;
-  received_date: Date;
-  supplier: string;
-  date_receipt: Date;
-  product_code: string;
-  brand_name: string;
-  job_no: string;
-  product_name: string;
-  replace_serial: string;
-  count_round: number;
-  rowuid: string;
-  condition: string;
-  remark: string;
-  create_by: string;
-  update_by: string;
-}
+import prisma from '@/lib/prisma';
+import { buildJobFilters } from '@/lib/job-filters';
 
 export async function GET(req: NextRequest) {
   try {
-    // Parse query parameters from the request URL
-    const { searchParams } = new URL(req.url);
-    const filters: Record<string, string> = {};
-    for (const [key, value] of searchParams.entries()) {
-      filters[key] = value;
-    }
-
-    // Construct the query string to pass to the /api/jobs endpoint
-    const query = new URLSearchParams(filters).toString();
-    const jobsApiUrl = `${req.nextUrl.origin}/api/jobs${query ? `?${query}` : ''}`;
-
-    // Fetch data from the /api/jobs endpoint
-    const response = await fetch(jobsApiUrl);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Error fetching data from /api/jobs:', errorText);
-      return NextResponse.json({ error: 'Failed to fetch job data from internal API' }, { status: response.status });
-    }
-
-    const records: JobRecord[] = await response.json();
-
-    // Ensure date fields are Date objects if they come as strings from API
-    // This is important for ExcelJS to format dates correctly
-    const processedRecords = records.map(record => ({
-      ...record,
-      received_date: record.received_date ? new Date(record.received_date) : record.received_date,
-      date_receipt: record.date_receipt ? new Date(record.date_receipt) : record.date_receipt,
-    }));
+    // Query the database directly with the same filters as /api/jobs.
+    // (Previously this fetched ${origin}/api/jobs over HTTP, which broke behind the HTTPS proxy
+    // and without the caller's session cookie.)
+    const records = await prisma.serialJob.findMany({
+      where: buildJobFilters(req.nextUrl.searchParams),
+      orderBy: { create_time: 'desc' },
+    });
 
     // Create a new workbook and worksheet
     const workbook = new ExcelJS.Workbook();
@@ -76,7 +37,7 @@ export async function GET(req: NextRequest) {
     ];
 
     // Add rows to the worksheet
-    processedRecords.forEach(record => {
+    records.forEach(record => {
       worksheet.addRow({
         job_no: record.job_no,
         serial_number: record.serial_number,
@@ -104,7 +65,7 @@ export async function GET(req: NextRequest) {
     headers.append('Content-Disposition', 'attachment; filename="job_report.xlsx"');
 
     // Return the Excel file as a response
-    return new NextResponse(buffer, {
+    return new NextResponse(buffer as ArrayBuffer, {
       status: 200,
       headers: headers,
     });
